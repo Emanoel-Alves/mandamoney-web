@@ -1281,6 +1281,62 @@ input {
 .legend-value { color: var(--dark); font-size: 12px; font-weight: 800; }
 .legend-percent { color: var(--muted); font-size: 11px; min-width: 31px; text-align: right; }
 
+.monthly-bar-chart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+}
+
+.monthly-bar-column {
+  display: grid;
+  grid-template-rows: 18px 126px 16px;
+  justify-items: center;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.monthly-bar-total,
+.monthly-bar-month {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.monthly-bar-track {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  width: min(30px, 100%);
+  height: 126px;
+  overflow: hidden;
+  border-radius: 7px 7px 3px 3px;
+  background: var(--paper);
+}
+
+.monthly-bar-segment {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.monthly-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 18px;
+}
+
+.monthly-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 @media (max-width: 400px) {
   .chart-content {
     flex-direction: column;

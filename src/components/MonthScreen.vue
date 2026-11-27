@@ -40,6 +40,50 @@
         <p v-else class="empty-text">Nenhum valor comprado neste mês.</p>
       </section>
 
+      <section class="month-chart" aria-labelledby="monthly-history-title">
+        <div class="month-chart-header">
+          <div>
+            <p class="section-title" id="monthly-history-title">Gastos nos últimos 6 meses</p>
+            <p class="chart-caption">valores por mês em R$, divididos por categoria</p>
+          </div>
+        </div>
+
+        <div v-if="monthlyChartHasPurchases" class="monthly-bar-chart">
+          <div
+            v-for="month in monthlyCategoryTotals"
+            :key="month.month"
+            class="monthly-bar-column"
+            :aria-label="`${monthLabel(month.month)}: ${money(month.totalCents / 100)}`"
+            role="img"
+          >
+            <span class="monthly-bar-total" :title="money(month.totalCents / 100)">
+              {{ compactMoney(month.totalCents) }}
+            </span>
+            <div class="monthly-bar-track">
+              <span
+                v-for="category in monthlyChartCategories"
+                :key="category.id"
+                class="monthly-bar-segment"
+                :style="monthlySegmentStyle(month, category)"
+                :title="`${category.name}: ${money(monthlyCategoryAmount(month, category.id) / 100)}`"
+              ></span>
+            </div>
+            <span class="monthly-bar-month">{{ monthLabel(month.month) }}</span>
+          </div>
+        </div>
+        <p v-else-if="monthlyCategoryTotals.length" class="empty-text">
+          Nenhuma compra registrada nos últimos meses.
+        </p>
+        <p v-else class="empty-text">Histórico mensal indisponível.</p>
+
+        <div v-if="monthlyChartHasPurchases" class="monthly-chart-legend">
+          <div v-for="category in monthlyChartCategories" :key="category.id" class="monthly-legend-item">
+            <span class="legend-color" :style="{ background: category.color }"></span>
+            <span>{{ category.name }}</span>
+          </div>
+        </div>
+      </section>
+
       <p v-if="error" class="month-view-error">{{ error }}</p>
 
       <section class="month-filters" aria-label="Filtros das compras">
@@ -125,6 +169,7 @@ import LoadingScreen from './LoadingScreen.vue';
 const props = defineProps({
   items: { type: Array, default: () => [] },
   categories: { type: Array, default: () => [] },
+  monthlyCategoryTotals: { type: Array, default: () => [] },
   users: { type: Array, default: () => [] },
   currentDate: { type: Date, default: () => new Date() },
   disabled: { type: Boolean, default: false },
@@ -204,6 +249,18 @@ function categoryFor(item) {
 
 const categoryTotal = computed(() => categoryTotals.value.reduce((sum, category) => sum + category.value, 0));
 
+const monthlyChartCategories = computed(() => {
+  const categoriesById = new Map();
+  props.monthlyCategoryTotals.forEach((month) => {
+    month.categories.forEach((category) => categoriesById.set(category.id, category));
+  });
+  return [...categoriesById.values()].sort((left, right) => left.name.localeCompare(right.name));
+});
+const monthlyChartMaximum = computed(() =>
+  Math.max(0, ...props.monthlyCategoryTotals.map((month) => month.totalCents)),
+);
+const monthlyChartHasPurchases = computed(() => monthlyChartMaximum.value > 0);
+
 const chartBackground = computed(() => {
   if (!categoryTotal.value) return '#e9f0d5';
   let start = 0;
@@ -215,6 +272,31 @@ const chartBackground = computed(() => {
   });
   return `conic-gradient(${stops.join(', ')})`;
 });
+
+function monthlyCategoryAmount(month, categoryId) {
+  return month.categories.find((category) => category.id === categoryId)?.amountCents || 0;
+}
+
+function monthlySegmentStyle(month, category) {
+  const amount = monthlyCategoryAmount(month, category.id);
+  const height = monthlyChartMaximum.value
+    ? (amount / monthlyChartMaximum.value) * 100
+    : 0;
+  return { height: `${height}%`, backgroundColor: category.color };
+}
+
+function compactMoney(amountCents) {
+  return new Intl.NumberFormat('pt-BR', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(amountCents / 100);
+}
+
+function monthLabel(month) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  const name = formatMonthName(new Date(year, monthNumber - 1, 1), 'short').replace('.', '');
+  return `${name}/${String(year).slice(-2)}`;
+}
 
 function nameOf(userId) {
   return props.users.find((user) => String(user.id) === String(userId))?.name || 'Morador';

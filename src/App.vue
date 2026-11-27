@@ -66,6 +66,7 @@
     v-else-if="screen === 'month'"
     :items="monthViewItems"
     :categories="categories"
+    :monthly-category-totals="monthlyCategoryTotals"
     :users="householdUsers"
     :current-date="monthViewDate"
     :current-user-id="String(loggedUser.id)"
@@ -222,6 +223,7 @@ const monthViewItems = ref([]);
 const monthViewDate = ref(new Date());
 const monthViewLoading = ref(false);
 const monthViewError = ref('');
+const monthlyCategoryTotals = ref([]);
 
 const showNotifications = ref(false);
 const notificationItems = ref([]);
@@ -614,6 +616,7 @@ async function initializeSession(user) {
 }
 
 async function applyBootstrap(bootstrap, month) {
+  monthlyCategoryTotals.value = normalizeMonthlyCategoryTotals(bootstrap.monthlyCategoryTotals);
   const loadedItems = [...(bootstrap.items || [])];
   let cursor = bootstrap.itemsNextCursor;
   while (cursor) {
@@ -648,6 +651,62 @@ async function applyBootstrap(bootstrap, month) {
       openMonths: accumulated.openMonths,
     };
   }
+}
+
+function normalizeMonthlyCategoryTotals(totals) {
+  if (totals === undefined) return [];
+  if (!Array.isArray(totals)) {
+    throw new Error('A API retornou um histórico mensal de compras inválido.');
+  }
+
+  const seenMonths = new Set();
+  return totals.map((month) => {
+    if (
+      !month ||
+      typeof month !== 'object' ||
+      typeof month.month !== 'string' ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/.test(month.month) ||
+      seenMonths.has(month.month) ||
+      !Number.isSafeInteger(month.totalCents) ||
+      month.totalCents < 0 ||
+      !Array.isArray(month.categories)
+    ) {
+      throw new Error('A API retornou um histórico mensal de compras inválido.');
+    }
+
+    seenMonths.add(month.month);
+    const seenCategories = new Set();
+    const categories = month.categories.map((category) => {
+      if (
+        !category ||
+        typeof category !== 'object' ||
+        typeof category.id !== 'string' ||
+        !category.id ||
+        seenCategories.has(category.id) ||
+        typeof category.name !== 'string' ||
+        typeof category.color !== 'string' ||
+        !/^#[0-9a-fA-F]{6}$/.test(category.color) ||
+        !Number.isSafeInteger(category.amountCents) ||
+        category.amountCents < 0
+      ) {
+        throw new Error('A API retornou categorias mensais inválidas.');
+      }
+
+      seenCategories.add(category.id);
+      return {
+        id: category.id,
+        name: category.name,
+        color: category.color,
+        amountCents: category.amountCents,
+      };
+    });
+
+    if (categories.reduce((sum, category) => sum + category.amountCents, 0) !== month.totalCents) {
+      throw new Error('O total mensal retornado pela API não corresponde às categorias.');
+    }
+
+    return { month: month.month, totalCents: month.totalCents, categories };
+  });
 }
 
 async function categorizeItems(mappedItems) {
@@ -1442,6 +1501,7 @@ async function logout() {
   householdUsers.value = [];
   items.value = [];
   accumulatedPurchases.value = null;
+  monthlyCategoryTotals.value = [];
   draftReceipt.value = null;
   receiptPrompt.value = '';
   receiptPromptError.value = '';
