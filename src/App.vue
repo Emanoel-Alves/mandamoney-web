@@ -152,6 +152,7 @@ import SplitScreen from './components/SplitScreen.vue';
 import ShoppingListScreen from './components/ShoppingListScreen.vue';
 import {
   addShoppingListItem,
+  ApiError,
   checkApiReadiness,
   checkReceiptAlreadyAdded,
   clearApiToken,
@@ -1320,6 +1321,41 @@ async function resolveContest(notification, decision) {
         : 'Contestação recusada. O valor continua no saldo devedor.',
     );
   } catch (error) {
+    if (
+      error instanceof ApiError &&
+      ['CONFLICT', 'NOT_FOUND'].includes(error.code)
+    ) {
+      try {
+        await Promise.all([
+          refreshBalances(),
+          refreshDisputes(),
+          refreshPendingNotifications(),
+        ]);
+        notificationItems.value = [
+          ...notificationItems.value.filter(
+            (item) => item.type !== 'contest_request',
+          ),
+          ...contestNotifications.value,
+        ];
+      } catch (refreshError) {
+        const detail =
+          refreshError instanceof Error ? ` ${refreshError.message}` : '';
+        showMessage(
+          `Não foi possível responder à contestação nem atualizar os dados.${detail}`,
+        );
+        return;
+      }
+
+      const stillPending = contestNotifications.value.some(
+        (item) => item.id === notification.id,
+      );
+      showMessage(
+        stillPending
+          ? 'Os dados foram atualizados, mas a contestação continua pendente. Aguarde um momento antes de tentar novamente.'
+          : 'Os dados foram atualizados. Confira o saldo: esta contestação já não aparece como pendente.',
+      );
+      return;
+    }
     showMessage(error instanceof Error ? error.message : 'Não foi possível responder à contestação.');
   } finally {
     isRequesting.value = false;
